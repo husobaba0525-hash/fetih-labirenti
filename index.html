@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Fetih Labirenti</title>
+  <style>
+    html, body { margin:0; height:100%; overflow:hidden; font-family: Arial, sans-serif; background:#111; }
+
+    #hud{
+      position:fixed; left:12px; top:12px; z-index:10;
+      background:rgba(0,0,0,.65); color:#fff;
+      padding:10px 12px; border-radius:12px; font-size:14px; max-width:420px;
+    }
+    #hud b{display:block;margin-bottom:6px;}
+
+    #quiz{
+      position:fixed; inset:0; display:none; align-items:center; justify-content:center;
+      background:rgba(0,0,0,.65); z-index:20;
+    }
+    #card{
+      width:min(560px,92vw); background:#fff; border-radius:16px; padding:16px;
+      box-shadow:0 12px 40px rgba(0,0,0,.4);
+    }
+    #qTitle{font-weight:700;font-size:18px;margin:0 0 10px;}
+    .opt{
+      width:100%; text-align:left; border:1px solid #ddd; border-radius:12px;
+      padding:10px 12px; margin:8px 0; cursor:pointer; background:#fafafa; font-size:15px;
+    }
+    .opt:hover{background:#f0f0f0;}
+    #feedback{margin-top:10px;font-weight:700;}
+    .btn{
+      border:none; border-radius:12px; padding:10px 12px; cursor:pointer;
+      background:#111; color:#fff; font-weight:700;
+    }
+
+    #win{
+      position:fixed; inset:0; display:none; align-items:center; justify-content:center;
+      background:rgba(0,0,0,.75); z-index:30; color:#fff; text-align:center; padding:20px;
+    }
+    #winCard{
+      width:min(700px,92vw);
+      background:rgba(20,20,20,.92);
+      border:1px solid rgba(255,255,255,.2);
+      border-radius:18px; padding:18px;
+    }
+    #winCard h1{margin:0 0 10px;font-size:26px;}
+    #winCard p{margin:6px 0; line-height:1.45;}
+
+    #err{
+      position:fixed; left:12px; right:12px; bottom:12px; z-index:999;
+      background:rgba(180,0,0,.88); color:#fff; padding:10px 12px; border-radius:12px;
+      display:none; white-space:pre-wrap;
+    }
+
+    /* Kılavuz */
+    #guide{
+      position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+      background:rgba(0,0,0,.65); z-index:40;
+    }
+    #guideCard{
+      width:min(760px,92vw);
+      background:#fff; border-radius:18px; padding:16px 18px;
+      box-shadow:0 12px 40px rgba(0,0,0,.35);
+    }
+    #guideCard h2{margin:0 0 10px;}
+    #guideCard ul{margin:8px 0 14px 18px; padding:0; line-height:1.5;}
+    .pill{
+      display:inline-block; background:#f2f2f2; border:1px solid #e4e4e4;
+      padding:6px 10px; border-radius:999px; font-size:13px; margin-right:6px; margin-bottom:6px;
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <b>Fetih Labirenti</b>
+    Hareket: <b>WASD</b> / Ok tuşları • Otopilot: <b>P</b><br>
+    <span id="prog">İlerleme: 0 / 6</span><br>
+    <span id="autoState">Otopilot: Kapalı</span>
+  </div>
+
+  <!-- KILAVUZ -->
+  <div id="guide">
+    <div id="guideCard">
+      <h2>📌 Kılavuz</h2>
+      <div>
+        <span class="pill">Duvarlar: Bembeyaz</span>
+        <span class="pill">Karakter: Top</span>
+        <span class="pill">Mouse dönme yok</span>
+        <span class="pill">Kilitleme yok</span>
+      </div>
+      <ul>
+        <li><b>WASD</b> veya <b>Ok tuşları</b> ile topu hareket ettir.</li>
+        <li>Kapıya yaklaşınca soru açılır. <b>Doğru</b> cevap → kapı açılır.</li>
+        <li><b>P</b> tuşu: <b>Otopilot</b> aç/kapat (topu sıradaki kapıya götürür).</li>
+      </ul>
+      <button class="btn" id="closeGuide">Başla</button>
+    </div>
+  </div>
+
+  <div id="quiz">
+    <div id="card">
+      <div id="qTitle"></div>
+      <button class="opt" id="a"></button>
+      <button class="opt" id="b"></button>
+      <button class="opt" id="c"></button>
+      <div id="feedback"></div>
+      <div style="margin-top:12px;display:flex;gap:10px;">
+        <button class="btn" id="close">Kapat</button>
+      </div>
+      <div style="margin-top:10px;font-size:12px;color:#555">
+        Doğru cevap → kapı açılır.
+      </div>
+    </div>
+  </div>
+
+  <div id="win">
+    <div id="winCard">
+      <h1>🎉 Tebrikler!</h1>
+      <p><b>Fetih Labirenti</b> oyununu tamamladınız.</p>
+      <button class="btn" onclick="location.reload()">Baştan Oyna</button>
+    </div>
+  </div>
+
+  <div id="err"></div>
+
+  <!-- CDN (internetli) -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+
+  <script>
+    // Hata yakalama
+    const errBox = document.getElementById("err");
+    function showErr(msg){ errBox.style.display="block"; errBox.textContent=msg; }
+    if (typeof THREE === "undefined"){ showErr("Three.js yüklenmedi (CDN engeli olabilir)."); throw new Error("THREE yok"); }
+
+    // Kılavuz kapat
+    const guide = document.getElementById("guide");
+    document.getElementById("closeGuide").onclick = () => guide.style.display = "none";
+
+    // Sorular (✅ SADECE S-6 correct:2)
+    const QUESTIONS = [
+      { id:"S-1", q:"Malazgirt Zaferi hangi yıl gerçekleşmiştir?", opts:["1071","1075","1176"], correct:0 },
+      { id:"S-2", q:"Malazgirt Zaferi’nin komutanı kimdir?", opts:["Sultan Alparslan","Tuğrul Bey","Melikşah"], correct:0 },
+      { id:"S-3", q:"Anadolu’nun fethinde rol oynayan ilk beyliklerden biri hangisidir?", opts:["Danişmentliler","Akkoyunlular","Osmanlılar"], correct:0 },
+      { id:"S-4", q:"Büyük Selçuklu Devleti’nin kurucusu kimdir?", opts:["Tuğrul Bey","Melikşah","Alparslan"], correct:0 },
+      { id:"S-5", q:"Anadolu’nun Türkleşmesi sürecinde etkili olan kahramanlardan biri kimdir?", opts:["Battal Gazi","Saltuk Bey","Farabi"], correct:0 },
+      { id:"S-6", q:"Türklerin Anadolu’da ilk fethettikleri yer neresidir?", opts:["Pasinler","Erzurum","Kars (Çıldır)"], correct:2 }
+    ];
+
+    // UI
+    const quiz = document.getElementById("quiz");
+    const qTitle = document.getElementById("qTitle");
+    const btnA = document.getElementById("a");
+    const btnB = document.getElementById("b");
+    const btnC = document.getElementById("c");
+    const feedback = document.getElementById("feedback");
+    const closeBtn = document.getElementById("close");
+    const prog = document.getElementById("prog");
+    const win = document.getElementById("win");
+    const autoState = document.getElementById("autoState");
+
+    // Scene
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x222222);
+
+    // Kamera sabit takip (mouse yok)
+    const camera = new THREE.PerspectiveCamera(65, innerWidth/innerHeight, 0.1, 300);
+
+    const renderer = new THREE.WebGLRenderer({ antialias:true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    // Işık
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.2));
+    const dl = new THREE.DirectionalLight(0xffffff, 0.9);
+    dl.position.set(10, 20, 10);
+    scene.add(dl);
+
+    // Zemin
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(80, 80),
+      new THREE.MeshStandardMaterial({ color: 0x8a8a8a, roughness: 1, metalness: 0 })
+    );
+    floor.rotation.x = -Math.PI/2;
+    scene.add(floor);
+
+    // Duvarlar: TAM BEYAZ
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
+    const walls = [];
+    function addWall(x, z, w, h=3, d=0.6){
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+      m.position.set(x, h/2, z);
+      scene.add(m);
+      walls.push(m);
+      return m;
+    }
+
+    // Labirent
+    addWall(0, -20, 40);
+    addWall(0,  20, 40);
+    addWall(-20, 0, 0.6, 3, 40);
+    addWall( 20, 0, 0.6, 3, 40);
+
+    addWall(-10, -10, 20);
+    addWall( 10,  -5, 20);
+    addWall(-5,    5, 30);
+    addWall( 10,  12, 20);
+    addWall(-12,  14, 16);
+
+    // Kapılar
+    const doorMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 1, metalness: 0 });
+    const doors = [];
+    function addDoor(x, z, qi){
+      const d = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3, 0.6), doorMat);
+      d.position.set(x, 1.5, z);
+      d.userData.qi = qi;
+      d.userData.opened = false;
+      scene.add(d);
+      doors.push(d);
+      return d;
+    }
+
+    addDoor(-15, -15, 0);
+    addDoor(  0, -12, 1);
+    addDoor( 14,  -2, 2);
+    addDoor(-14,   6, 3);
+    addDoor(  8,  14, 4);
+    addDoor(-10,  18, 5);
+
+    // Hedef (oyun bitiş kontrolü için)
+    const goal = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 16, 16),
+      new THREE.MeshStandardMaterial({ color: 0x00ff88, roughness: 0.8, metalness: 0 })
+    );
+    goal.position.set(15, 1, 18);
+    scene.add(goal);
+
+    // TOP
+    const player = new THREE.Mesh(
+      new THREE.SphereGeometry(0.45, 16, 16),
+      new THREE.MeshStandardMaterial({ color: 0x4aa3ff, roughness: 0.8, metalness: 0 })
+    );
+    player.position.set(-18, 0.45, -18);
+    scene.add(player);
+
+    // Kamera takip
+    function updateCamera(){
+      camera.position.set(player.position.x + 12, 14, player.position.z + 12);
+      camera.lookAt(player.position.x, 0.8, player.position.z);
+    }
+
+    // Tuşlar
+    const keys = {w:0,a:0,s:0,d:0,up:0,down:0,left:0,right:0};
+    addEventListener("keydown", e=>{
+      if(e.code==="KeyW") keys.w=1;
+      if(e.code==="KeyA") keys.a=1;
+      if(e.code==="KeyS") keys.s=1;
+      if(e.code==="KeyD") keys.d=1;
+      if(e.code==="ArrowUp") keys.up=1;
+      if(e.code==="ArrowDown") keys.down=1;
+      if(e.code==="ArrowLeft") keys.left=1;
+      if(e.code==="ArrowRight") keys.right=1;
+    });
+    addEventListener("keyup", e=>{
+      if(e.code==="KeyW") keys.w=0;
+      if(e.code==="KeyA") keys.a=0;
+      if(e.code==="KeyS") keys.s=0;
+      if(e.code==="KeyD") keys.d=0;
+      if(e.code==="ArrowUp") keys.up=0;
+      if(e.code==="ArrowDown") keys.down=0;
+      if(e.code==="ArrowLeft") keys.left=0;
+      if(e.code==="ArrowRight") keys.right=0;
+    });
+
+    // OTOPILOT
+    let autopilot = false;
+    addEventListener("keydown", e=>{
+      if(e.code === "KeyP"){
+        autopilot = !autopilot;
+        autoState.textContent = "Otopilot: " + (autopilot ? "Açık" : "Kapalı");
+      }
+    });
+
+    // Basit çarpışma
+    function aabb(pos, boxPos, boxSize){
+      return (
+        Math.abs(pos.x - boxPos.x) < (boxSize.x/2) &&
+        Math.abs(pos.y - boxPos.y) < (boxSize.y/2) &&
+        Math.abs(pos.z - boxPos.z) < (boxSize.z/2)
+      );
+    }
+
+    // Quiz
+    let quizOpen = false;
+    let currentDoor = null;
+    const solved = new Set();
+
+    function openQuiz(door){
+      const item = QUESTIONS[door.userData.qi];
+      quizOpen = true;
+      currentDoor = door;
+
+      qTitle.textContent = `${item.id} — ${item.q}`;
+      btnA.textContent = item.opts[0];
+      btnB.textContent = item.opts[1];
+      btnC.textContent = item.opts[2];
+      feedback.textContent = "";
+      feedback.style.color = "#000";
+
+      quiz.style.display = "flex";
+    }
+
+    function closeQuiz(){
+      quizOpen = false;
+      currentDoor = null;
+      quiz.style.display = "none";
+      feedback.textContent = "";
+    }
+
+    function answer(i){
+      if(!currentDoor) return;
+      const item = QUESTIONS[currentDoor.userData.qi];
+
+      if(i === item.correct){
+        feedback.textContent = "✅ Doğru! Kapı açıldı.";
+        feedback.style.color = "#0a7a2f";
+
+        currentDoor.visible = false;
+        currentDoor.userData.opened = true;
+        solved.add(item.id);
+
+        prog.textContent = `İlerleme: ${solved.size} / ${QUESTIONS.length}`;
+        setTimeout(closeQuiz, 350);
+      } else {
+        feedback.textContent = "❌ Yanlış. Tekrar dene.";
+        feedback.style.color = "#b00020";
+      }
+    }
+
+    btnA.onclick = ()=>answer(0);
+    btnB.onclick = ()=>answer(1);
+    btnC.onclick = ()=>answer(2);
+    closeBtn.onclick = closeQuiz;
+
+    // Otopilot hedefi: sıradaki kapı
+    function getNextTarget(){
+      for(const d of doors){
+        if(!d.userData.opened) return d.position;
+      }
+      return goal.position;
+    }
+
+    function checkNear(){
+      if (quizOpen) return;
+
+      for (const d of doors){
+        if (d.userData.opened) continue;
+        if (player.position.distanceTo(d.position) < 2.0){
+          openQuiz(d);
+          break;
+        }
+      }
+
+      if (solved.size === QUESTIONS.length && player.position.distanceTo(goal.position) < 2.2){
+        win.style.display = "flex";
+      }
+    }
+
+    // Animasyon
+    const clock = new THREE.Clock();
+
+    function animate(){
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+
+      if(!quizOpen){
+        const speed = autopilot ? 4.0 : 6.0;
+
+        let vx = 0, vz = 0;
+
+        if(!autopilot){
+          if(keys.w || keys.up) vz -= 1;
+          if(keys.s || keys.down) vz += 1;
+          if(keys.a || keys.left) vx -= 1;
+          if(keys.d || keys.right) vx += 1;
+
+          const len = Math.hypot(vx, vz) || 1;
+          vx /= len; vz /= len;
+        } else {
+          const target = getNextTarget();
+          const v = new THREE.Vector3().subVectors(target, player.position);
+          v.y = 0;
+          if(v.length() > 0.001){
+            v.normalize();
+            vx = v.x;
+            vz = v.z;
+          }
+        }
+
+        const move = new THREE.Vector3(vx * speed * dt, 0, vz * speed * dt);
+
+        const oldPos = player.position.clone();
+        player.position.add(move);
+
+        const playerPos = player.position.clone(); playerPos.y = 1.5;
+
+        // Duvar çarpışma
+        for(const w of walls){
+          const boxPos = w.position.clone();
+          const boxSize = new THREE.Vector3(
+            w.geometry.parameters.width,
+            w.geometry.parameters.height,
+            w.geometry.parameters.depth
+          );
+          if(aabb(playerPos, boxPos, boxSize)){
+            player.position.copy(oldPos);
+            break;
+          }
+        }
+
+        // Kapı çarpışma
+        for(const d of doors){
+          if(d.userData.opened) continue;
+          const boxPos = d.position.clone();
+          const boxSize = new THREE.Vector3(2.2, 3.0, 0.6);
+          if(aabb(playerPos, boxPos, boxSize)){
+            player.position.copy(oldPos);
+            break;
+          }
+        }
+
+        checkNear();
+      }
+
+      updateCamera();
+      renderer.render(scene, camera);
+    }
+
+    updateCamera();
+    animate();
+
+    addEventListener("resize", ()=>{
+      camera.aspect = innerWidth/innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+  </script>
+</body>
+</html>
